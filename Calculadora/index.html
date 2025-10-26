@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calculadora Web</title>
+
+    <!-- CDN de math.js (necesario para derivadas simbólicas) -->
+    <script src="https://cdn.jsdelivr.net/npm/mathjs@11.11.0/lib/browser/math.js"></script>
+
+    <!-- CDN de Nerdamer (necesario para integrales simbólicas y numéricas) -->
+    <script src="https://cdn.jsdelivr.net/npm/nerdamer@latest/all.min.js"></script>
+
+    <style>
+      /* ===== Reset & layout ===== */
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Inter, Arial, sans-serif;
+        padding: 24px;
+        background-color: #b2b6ca; /* color lila base */
+        background-image: linear-gradient(
+            0deg,
+            transparent 24%,
+            rgba(0, 0, 0, 0.07) 25%,
+            rgba(0, 0, 0, 0.07) 26%,
+            transparent 27%,
+            transparent 74%,
+            rgba(0, 0, 0, 0.07) 75%,
+            rgba(0, 0, 0, 0.07) 76%,
+            transparent 77%,
+            transparent
+          ),
+          linear-gradient(
+            90deg,
+            transparent 24%,
+            rgba(0, 0, 0, 0.07) 25%,
+            rgba(0, 0, 0, 0.07) 26%,
+            transparent 27%,
+            transparent 74%,
+            rgba(0, 0, 0, 0.07) 75%,
+            rgba(0, 0, 0, 0.07) 76%,
+            transparent 77%,
+            transparent
+          );
+        background-size: 60px 60px; /* cuadros más grandes */
+      }
+
+      .app-container {
+        display: flex;
+        width: 100%;
+        max-width: 1200px;
+        margin: 0 auto;
+        gap: 30px;
+      }
+      .calculator-section {
+        flex: 0 0 auto;
+      }
+
+      /* ===== Help panel con pestañas ===== */
+      .help-section {
+        flex: 1;
+        background: #f8f9fa;
+        border-radius: 16px;
+        padding: 16px 16px 20px;
+        overflow-y: auto;
+        max-height: 800px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+      }
+
+      /* Barra de tabs */
+      .tabs {
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 6px 6px 0;
+      }
+      .tab-btn {
+        position: relative;
+        border: 1px solid #c9d4e0;
+        border-bottom: none;
+        border-top-left-radius: 10px;
+        border-top-right-radius: 10px;
+        background: #eaf2fb;
+        color: #1f3a5f;
+        padding: 8px 14px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+        transition: filter 0.15s ease;
+      }
+      .tab-btn:hover {
+        filter: brightness(1.05);
+      }
+      .tab-btn[aria-selected="true"] {
+        background: #fff;
+        color: #0b3a75;
+        border-color: #b7c5d6;
+      }
+
+      /* Contenedor de paneles */
+      .tab-panels {
+        background: #fff;
+        border: 1px solid #b7c5d6;
+        border-radius: 0 12px 12px 12px;
+        margin-top: -1px;
+        padding: 16px;
+      }
+      .tab-panel {
+        display: none;
+      }
+      .tab-panel.active {
+        display: block;
+      }
+
+      /* Tipografía de panel */
+      .help-section h1 {
+        font-size: 1.5rem;
+        margin-bottom: 12px;
+        color: #333;
+      }
+      .help-section h2 {
+        font-size: 1.2rem;
+        margin: 18px 0 10px;
+        color: #444;
+      }
+      .help-section h3 {
+        font-size: 1rem;
+        margin: 14px 0 8px;
+        color: #555;
+      }
+      .help-section p,
+      .help-section ul {
+        margin-bottom: 10px;
+        line-height: 1.5;
+        color: #666;
+      }
+      .help-section ul {
+        padding-left: 20px;
+      }
+      .help-section li {
+        margin-bottom: 6px;
+      }
+      .help-section code {
+        background: #eef2f6;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: "Courier New", monospace;
+        font-size: 0.9em;
+      }
+      .example {
+        background: #fff;
+        border-left: 3px solid #0a84ff;
+        padding: 12px;
+        margin: 12px 0;
+        border-radius: 0 4px 4px 0;
+      }
+      .example strong {
+        display: block;
+        margin-bottom: 6px;
+      }
+      .credits {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid #e2e8f0;
+        text-align: center;
+        color: #777;
+      }
+
+      /* ===== Calculator shell (bezel estilo iOS) ===== */
+      .calculadora {
+        width: 360px;
+        background: #0a0a0a;
+        border-radius: 36px;
+        padding: 18px 14px 16px;
+        display: grid;
+        grid-template-columns: repeat(4, 78px);
+        grid-template-rows: 132px repeat(9, 64px);
+        gap: 10px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35),
+          inset 0 1px 0 rgba(255, 255, 255, 0.06),
+          inset 0 -2px 8px rgba(0, 0, 0, 0.6);
+        position: relative;
+      }
+      .calculadora::before {
+        content: "";
+        position: absolute;
+        inset: 10px;
+        border-radius: 28px;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.06),
+          rgba(255, 255, 255, 0)
+        );
+        pointer-events: none;
+      }
+
+      /* Display */
+      .display {
+        grid-column: 1/-1;
+        background: transparent;
+        border: none;
+        height: 120px;
+        padding: 16px 12px;
+        border-radius: 24px;
+        text-align: right;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      .valor-superior {
+        color: #9aa0a6;
+        font-size: 1.05rem;
+        line-height: 1.2;
+        min-height: 1.2em;
+      }
+      .valor-inferior {
+        color: #fff;
+        font-weight: 600;
+        font-size: 2.8rem;
+        line-height: 1;
+        letter-spacing: 0.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Botones */
+      .calculadora button {
+        border: none;
+        border-radius: 999px;
+        font-size: 1.35rem;
+        color: #fff;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #2f2f2f;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35),
+          inset 0 1px 0 rgba(255, 255, 255, 0.04);
+        transition: transform 0.03s ease, filter 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      .calculadora button:active {
+        transform: translateY(1px) scale(0.99);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4),
+          inset 0 1px 0 rgba(255, 255, 255, 0.02);
+      }
+
+      /* Variantes */
+      .calculadora [data-borrar-todo],
+      .calculadora [data-borrar] {
+        background: #a5a5a5;
+        color: #000;
+      }
+      .calculadora [data-operador],
+      .calculadora [data-igual] {
+        background: #ff9f0a;
+        color: #fff;
+      }
+      .calculadora .accent {
+        background: #0a84ff;
+      }
+
+      /* Utilidades */
+      .span2 {
+        grid-column: span 2;
+      }
+      .calculadora button:hover {
+        filter: brightness(1.08);
+      }
+
+      /* Modales */
+      .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+      }
+      .modal-content {
+        background: #ffffff;
+        color: #111;
+        width: min(92vw, 360px);
+        border-radius: 16px;
+        padding: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+      }
+      .modal-content label {
+        display: block;
+        margin: 10px 0 6px;
+        font-size: 0.95rem;
+      }
+      .modal-content input {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #e5e7eb;
+        background: #fafafa;
+        outline: none;
+      }
+      .modal-content button {
+        margin-top: 10px;
+        margin-right: 8px;
+        padding: 10px 18px;
+        border: none;
+        border-radius: 10px;
+        background: #0a84ff;
+        color: #fff;
+        cursor: pointer;
+      }
+      .modal-content button:hover {
+        filter: brightness(1.06);
+      }
+      .modal-content #cancelar-integral {
+        background: #a5a5a5;
+        color: #000;
+      }
+
+      /* Accesibilidad */
+      .calculadora button:focus {
+        outline: 2px solid rgba(255, 255, 255, 0.25);
+        outline-offset: 2px;
+      }
+
+      /* Responsive */
+      @media (max-width: 900px) {
+        .app-container {
+          flex-direction: column;
+          align-items: center;
+        }
+        .help-section {
+          width: 100%;
+          max-width: 500px;
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="app-container">
+      <!-- Calculadora -->
+      <div class="calculator-section">
+        <div class="calculadora">
+          <!-- Display -->
+          <div class="display">
+            <div class="valor-superior" data-valor-superior></div>
+            <div class="valor-inferior" data-valor-inferior></div>
+          </div>
+
+          <!-- Fila 1 -->
+          <button class="span2" data-borrar-todo>AC</button>
+          <button data-borrar>DEL</button>
+          <button data-operador>÷</button>
+
+          <!-- Fila 2 -->
+          <button data-numero>(</button>
+          <button data-numero>)</button>
+          <button data-numero>x</button>
+          <button data-operador>^</button>
+
+          <!-- Fila 3 -->
+          <button data-numero>7</button>
+          <button data-numero>8</button>
+          <button data-numero>9</button>
+          <button data-operador>*</button>
+
+          <!-- Fila 4 -->
+          <button data-numero>4</button>
+          <button data-numero>5</button>
+          <button data-numero>6</button>
+          <button data-operador>-</button>
+
+          <!-- Fila 5 -->
+          <button data-numero>1</button>
+          <button data-numero>2</button>
+          <button data-numero>3</button>
+          <button data-operador>+</button>
+
+          <!-- Fila 6 -->
+          <button data-numero>0</button>
+          <button data-numero>.</button>
+          <button class="span2" data-igual>=</button>
+
+          <!-- Fila 7 (Derivadas) -->
+          <button class="span2 accent" data-derivar>d/dx</button>
+          <button class="span2 accent" data-evaluar-derivada>f'(x₀)</button>
+
+          <!-- Fila 8 (Integrales) -->
+          <button class="span2 accent" data-integrar>∫ dx</button>
+          <button class="span2 accent" data-evaluar-integral>∫_a^b</button>
+
+          <!-- Fila 9 (Trigonométricas) -->
+          <button data-funcion="sin">sin</button>
+          <button data-funcion="cos">cos</button>
+          <button data-funcion="tan">tan</button>
+          <button data-constante="pi">π</button>
+        </div>
+      </div>
+
+      <!-- Panel con pestañas -->
+      <div class="help-section">
+        <div class="tabs" role="tablist" aria-label="Ayuda y Ejemplos">
+          <button
+            class="tab-btn"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-ejemplos"
+            id="tab-ejemplos"
+          >
+            Ejemplos
+          </button>
+          <button
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-ayuda"
+            id="tab-ayuda"
+          >
+            Ayuda
+          </button>
+        </div>
+
+        <div class="tab-panels">
+          <!-- Panel: Ejemplos -->
+          <section
+            id="panel-ejemplos"
+            class="tab-panel active"
+            role="tabpanel"
+            aria-labelledby="tab-ejemplos"
+            tabindex="0"
+          >
+            <h1>Ejemplos rápidos</h1>
+
+            <!-- Nota pequeña -->
+            <p style="font-size: 0.9rem; color: #6b7280; margin: 6px 0 10px">
+              <strong>Nota:</strong>
+              Primero ingrese la operación y, seguidamente, presione la opción
+              que quiera realizar —
+              <code>d/dx</code>, <code>f'(x₀)</code>, <code>∫ dx</code>,
+              <code>∫<sub>a</sub><sup>b</sup></code> — para obtener el
+              resultado.
+            </p>
+
+            <div class="example">
+              <strong>Derivada</strong>
+              <p><code>d/dx ( x^2 + x ) → 2*x + 1</code></p>
+            </div>
+
+            <div class="example">
+              <strong>Integral indefinida</strong>
+              <p><code>∫ ( x^2 + 1 ) dx → (0.333)x^3 + x + C</code></p>
+            </div>
+
+            <div class="example">
+              <strong>Integral definida</strong>
+              <p>
+                <code>∫<sub>0</sub><sup>2</sup> x^2 dx → 2.666</code>
+              </p>
+            </div>
+
+            <div class="example">
+              <strong>f′(x₀)</strong>
+              <p><code>f(x)=x^2 + x ⇒ f′(x)=2*x + 1</code></p>
+            </div>
+
+            <div class="credits">
+              © 2025 Todos los derechos reservados. Hecho por <strong>UMG</strong>
+              <strong>JJimenez </strong> y <strong>Pavila</strong>.
+            </div>
+          </section>
+
+          <!-- Panel: Ayuda -->
+          <section
+            id="panel-ayuda"
+            class="tab-panel"
+            role="tabpanel"
+            aria-labelledby="tab-ayuda"
+            tabindex="0"
+          >
+            <h1>Ayuda</h1>
+
+            <p>
+              <strong>Nota rápida:</strong>
+              Primero ingrese la operación en la calculadora y, seguidamente,
+              presione la opción que quiera realizar —
+              <code>d/dx</code>, <code>f'(x₀)</code>, <code>∫ dx</code>,
+              <code>∫<sub>a</sub><sup>b</sup></code> — para obtener el
+              resultado.
+            </p>
+
+            <h2>Cómo usarla</h2>
+            <ul>
+              <li>
+                Escribe números, <code>x</code>, operadores
+                <code>+ - * / ^</code> y paréntesis.
+              </li>
+              <li>
+                Multiplicación implícita: <code>2x</code> → se interpreta como
+                <code>2*x</code>.
+              </li>
+              <li>
+                Con variables no hay “preview”; usa <b>=</b> para evaluar
+                pidiendo valor de <code>x</code>.
+              </li>
+              <li>
+                <b>d/dx</b> deriva simbólicamente y deja la derivada como nueva
+                expresión.
+              </li>
+              <li>
+                <b>f'(x₀)</b> solicita un punto y evalúa la derivada allí.
+              </li>
+              <li>
+                <b>∫ dx</b> integra de forma indefinida;
+                <b>∫<sub>a</sub><sup>b</sup></b> integra definida.
+              </li>
+              <li>
+                Funciones: <code>sin</code>, <code>cos</code>, <code>tan</code>.
+                Constante: <code>π</code> (pi).
+              </li>
+            </ul>
+
+            <h2>Atajos de teclado</h2>
+            <ul>
+              <li><b>Enter</b> / <b>=</b> — Evaluar</li>
+              <li><b>Backspace</b> — Borrar carácter</li>
+              <li><b>D</b> — d/dx</li>
+              <li><b>I</b> — ∫ dx</li>
+              <li><b>S</b> — sin(</li>
+              <li><b>C</b> — cos(</li>
+              <li><b>T</b> — tan(</li>
+              <li><b>P</b> — π</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal para límites de integral definida -->
+    <div id="modal-integral" class="modal">
+      <div class="modal-content">
+        <label for="lim-a">Límite inferior a:</label>
+        <input type="number" id="lim-a" value="0" />
+        <label for="lim-b">Límite superior b:</label>
+        <input type="number" id="lim-b" value="1" />
+        <button id="aceptar-integral">Aceptar</button>
+        <button id="cancelar-integral">Cancelar</button>
+      </div>
+    </div>
+
+    <!-- Modal para evaluar derivada en un punto x0 -->
+    <div id="modal-derivada" class="modal">
+      <div class="modal-content">
+        <label for="x0-der">Punto x₀:</label>
+        <input type="number" id="x0-der" value="0" />
+        <button id="aceptar-derivada">Aceptar</button>
+        <button id="cancelar-derivada">Cancelar</button>
+      </div>
+    </div>
+
+    <script>
+      /* ====== Tabs ====== */
+      (function initTabs() {
+        const tabEj = document.getElementById("tab-ejemplos");
+        const tabAy = document.getElementById("tab-ayuda");
+        const panelEj = document.getElementById("panel-ejemplos");
+        const panelAy = document.getElementById("panel-ayuda");
+
+        function activate(tab) {
+          const isEj = tab === tabEj;
+          tabEj.setAttribute("aria-selected", isEj ? "true" : "false");
+          tabAy.setAttribute("aria-selected", isEj ? "false" : "true");
+          panelEj.classList.toggle("active", isEj);
+          panelAy.classList.toggle("active", !isEj);
+          (isEj ? panelEj : panelAy).focus();
+        }
+        tabEj.addEventListener("click", () => activate(tabEj));
+        tabAy.addEventListener("click", () => activate(tabAy));
+        // Accesibilidad con flechas
+        [tabEj, tabAy].forEach((btn) => {
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              (btn === tabEj ? tabAy : tabEj).focus();
+            }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              btn.click();
+            }
+          });
+        });
+      })();
+
+      /* ====== Calculadora ====== */
+      const botonNumero = document.querySelectorAll("[data-numero]");
+      const botonOperador = document.querySelectorAll("[data-operador]");
+      const botonIgual = document.querySelector("[data-igual]");
+      const botonBorrarTodo = document.querySelector("[data-borrar-todo]");
+      const botonBorrar = document.querySelector("[data-borrar]");
+      const botonDerivar = document.querySelector("[data-derivar]");
+      const botonEvaluarDerivada = document.querySelector(
+        "[data-evaluar-derivada]"
+      );
+      const botonIntegrar = document.querySelector("[data-integrar]");
+      const botonEvaluarIntegral = document.querySelector(
+        "[data-evaluar-integral]"
+      );
+      const botonFuncion = document.querySelectorAll("[data-funcion]");
+      const botonConstante = document.querySelectorAll("[data-constante]");
+      const textoValorSuperior = document.querySelector(
+        "[data-valor-superior]"
+      );
+      const textoValorInferior = document.querySelector(
+        "[data-valor-inferior]"
+      );
+
+      class Calculadora {
+        constructor(textoValorInferior, textoValorSuperior) {
+          this.textoValorInferior = textoValorInferior;
+          this.textoValorSuperior = textoValorSuperior;
+          this.expresion = "";
+          this.resultado = "";
+          this.operadores = ["+", "-", "*", "÷", "/", "^"];
+          this.modalAbierto = false; // <<--- NUEVO
+
+          this.limpiarPantalla();
+        }
+
+        agregarCaracter(char) {
+          if (!/^[0-9a-zA-Z.()]+$/.test(char)) return;
+          if (char === ".") {
+            const ult = this._ultimoToken();
+            if (/[0-9.]+/.test(ult) && ult.includes(".")) return;
+            if (ult === "" || /[+\-*/^(/÷]/.test(this.expresion.slice(-1))) {
+              this.expresion += "0";
+            }
+          }
+          this.expresion += char;
+          this._actualizarPreview();
+        }
+
+        agregarFuncion(func) {
+          this.expresion += `${func}(`;
+          this._actualizarPreview();
+        }
+
+        agregarConstante(constante) {
+          this.expresion += constante; // ej: 'pi'
+          this._actualizarPreview();
+        }
+
+        elegirOperacion(op) {
+          if (!this.operadores.includes(op)) return;
+          if (this.expresion === "" && (op === "+" || op === "-")) {
+            this.expresion += op;
+            this._actualizarPreview();
+            return;
+          }
+          if (this.expresion === "") return;
+
+          const ultimo = this.expresion.slice(-1);
+          if (this.operadores.includes(ultimo)) {
+            this.expresion = this.expresion.slice(0, -1) + op;
+          } else {
+            this.expresion += op;
+          }
+          this._actualizarPreview();
+        }
+
+        borrar() {
+          if (this.expresion.length > 0) {
+            this.expresion = this.expresion.slice(0, -1);
+            this._actualizarPreview();
+          }
+        }
+
+        limpiarPantalla() {
+          this.expresion = "";
+          this.resultado = "";
+          this.modoResultado = "";
+          this.imprimirDisplay();
+        }
+
+        realizarCalculo() {
+          if (this._contieneVariable(this.expresion)) {
+            const val = this._pedirValorX();
+            if (val == null) return;
+            try {
+              const expr = this._sanitizar(this.expresion);
+              const valor = math.evaluate(expr, { x: val });
+              if (!isFinite(valor))
+                return this._errorMostrar("Error", this.expresion);
+              this.resultado = `f(${val}) = ${this._formatearNumero(valor)}`;
+              this.modoResultado = "valor";
+              this.imprimirDisplay();
+            } catch (e) {
+              this._errorMostrar("Error", this.expresion);
+            }
+            return;
+          }
+
+          const limpio = this._sanitizar(this.expresion);
+          if (limpio === "" || this._terminaEnOperador(limpio)) return;
+
+          try {
+            const valor = math.evaluate(limpio);
+            if (!isFinite(valor))
+              return this._errorMostrar("Error", this.expresion);
+            this.resultado = this._formatearNumero(valor);
+            this.modoResultado = "valor";
+            this.expresion = this._formatearNumero(valor);
+            this.imprimirDisplay();
+          } catch (e) {
+            this._errorMostrar("Error", this.expresion);
+          }
+        }
+
+        calcularDerivada() {
+          if (this.expresion.trim() === "") return;
+          try {
+            const expr = this._sanitizar(this.expresion);
+            const d = math.derivative(expr, "x");
+            const simpl = math.simplify(d);
+            const derivStr = simpl.toString();
+            this.resultado = `d/dx = ${derivStr}`;
+            this.modoResultado = "derivada";
+            this.expresion = derivStr;
+            this.imprimirDisplay();
+          } catch (e) {
+            this._errorMostrar("Error derivando", this.expresion);
+          }
+        }
+
+        evaluarDerivadaEnPunto = async () => {
+          if (this.expresion.trim() === "") return;
+
+          const modal = document.getElementById("modal-derivada");
+          const inputX0 = document.getElementById("x0-der");
+          const aceptar = document.getElementById("aceptar-derivada");
+          const cancelar = document.getElementById("cancelar-derivada");
+
+          inputX0.value = "0";
+
+          // Abrir modal y marcar bloqueo de teclado
+          this.modalAbierto = true;
+          modal.style.display = "flex";
+          setTimeout(() => inputX0.focus(), 0);
+
+          const onKeyDown = (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              onAceptar();
+            }
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              onCancelar();
+            }
+            ev.stopPropagation();
+          };
+
+          const onAceptar = () => {
+            const v = Number(inputX0.value);
+            resolver(Number.isNaN(v) ? null : v);
+            cleanup();
+          };
+          const onCancelar = () => {
+            resolver(null);
+            cleanup();
+          };
+
+          const cleanup = () => {
+            modal.style.display = "none";
+            aceptar.removeEventListener("click", onAceptar);
+            cancelar.removeEventListener("click", onCancelar);
+            modal.removeEventListener("keydown", onKeyDown, true);
+            this.modalAbierto = false; // liberar bloqueo
+          };
+
+          modal.addEventListener("keydown", onKeyDown, true);
+          aceptar.addEventListener("click", onAceptar);
+          cancelar.addEventListener("click", onCancelar);
+
+          const x0 = await new Promise((resolve) => {
+            resolver = resolve;
+          });
+          var resolver;
+
+          if (x0 === null) return;
+
+          try {
+            const expr = this._sanitizar(this.expresion);
+            const d = math.derivative(expr, "x");
+            const derivStr = math.simplify(d).toString();
+            const num = math.evaluate(derivStr, { x: x0 });
+            if (!isFinite(num)) return this._errorMostrar("Error", derivStr);
+
+            this.resultado = `f'(${x0}) = ${this._formatearNumero(num)}`;
+            this.modoResultado = "derivadaValor";
+            this.expresion = derivStr;
+            this.imprimirDisplay();
+          } catch (e) {
+            this._errorMostrar("Error derivando", this.expresion);
+          }
+        };
+
+        calcularIntegralIndefinida() {
+          if (this.expresion.trim() === "") return;
+          try {
+            const expr = this._sanitizar(this.expresion);
+            const integral = nerdamer.integrate(expr, "x").text();
+            this.resultado = `∫ dx = ${integral}`;
+            this.modoResultado = "integral";
+            this.expresion = integral;
+            this.imprimirDisplay();
+          } catch (e) {
+            this._errorMostrar("Error integrando", this.expresion);
+          }
+        }
+
+        async evaluarIntegralDefinida() {
+          if (this.expresion.trim() === "") return;
+
+          const modal = document.getElementById("modal-integral");
+          const inputA = document.getElementById("lim-a");
+          const inputB = document.getElementById("lim-b");
+          const aceptar = document.getElementById("aceptar-integral");
+          const cancelar = document.getElementById("cancelar-integral");
+
+          inputA.value = "0";
+          inputB.value = "1";
+
+          // Abrir modal y marcar bloqueo de teclado
+          this.modalAbierto = true;
+          modal.style.display = "flex";
+          // Enfocar primer input
+          setTimeout(() => inputA.focus(), 0);
+
+          // Soporte Enter / Escape dentro del modal
+          const onKeyDown = (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              onAceptar();
+            }
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              onCancelar();
+            }
+            // Evita que burbujee al document
+            ev.stopPropagation();
+          };
+
+          const onAceptar = () => {
+            const a = Number(inputA.value);
+            const b = Number(inputB.value);
+            resolver({ a, b });
+            cleanup();
+          };
+          const onCancelar = () => {
+            resolver(null);
+            cleanup();
+          };
+
+          const cleanup = () => {
+            modal.style.display = "none";
+            aceptar.removeEventListener("click", onAceptar);
+            cancelar.removeEventListener("click", onCancelar);
+            modal.removeEventListener("keydown", onKeyDown, true);
+            this.modalAbierto = false; // liberar bloqueo
+          };
+
+          modal.addEventListener("keydown", onKeyDown, true);
+          aceptar.addEventListener("click", onAceptar);
+          cancelar.addEventListener("click", onCancelar);
+
+          const limits = await new Promise((resolve) => {
+            resolver = resolve;
+          });
+          var resolver; // hoisting del resolver para usarlo en onAceptar/onCancelar
+
+          if (!limits) return;
+          const { a, b } = limits;
+          if (Number.isNaN(a) || Number.isNaN(b)) {
+            alert("Valores inválidos para límites");
+            return;
+          }
+
+          try {
+            const expr = this._sanitizar(this.expresion);
+            const integral = nerdamer(`defint(${expr}, ${a}, ${b}, x)`).text();
+            this.resultado = `∫_${a}^${b} dx = ${integral}`;
+            this.expresion = integral;
+            this.modoResultado = "integralDef";
+            this.imprimirDisplay();
+          } catch (e) {
+            this._errorMostrar("Error integrando", this.expresion);
+          }
+        }
+
+        // ——— Helpers ———
+        imprimirDisplay() {
+          this.textoValorInferior.innerText = this.expresion || "0";
+          this.textoValorSuperior.innerText = this.resultado || "";
+        }
+
+        _actualizarPreview() {
+          const expr = this._sanitizar(this.expresion);
+          if (expr === "" || this._terminaEnOperador(expr)) {
+            this.resultado = "";
+            this.imprimirDisplay();
+            return;
+          }
+          try {
+            if (this._contieneVariable(expr)) {
+              this.resultado = ""; // sin preview con variables
+            } else {
+              const valor = math.evaluate(expr);
+              this.resultado = isFinite(valor)
+                ? this._formatearNumero(valor)
+                : "";
+            }
+          } catch {
+            this.resultado = "";
+          }
+          this.imprimirDisplay();
+        }
+
+        _ultimoToken() {
+          const m = this.expresion.match(/[0-9.]+$|x$|\)$|$/);
+          return m ? m[0] : "";
+        }
+        _terminaEnOperador(str) {
+          if (str.length === 0) return false;
+          const u = str.slice(-1);
+          return ["+", "-", "*", "/", "^"].includes(u);
+        }
+        _contieneVariable(str) {
+          return /x/i.test(str);
+        }
+        _sanitizar(expr) {
+          let e = expr.replace(/÷/g, "/");
+          e = e.replace(/[^0-9a-zA-Z+\-*/^().]/g, "");
+          e = e.toLowerCase();
+          e = e.replace(/(\d)([a-z]|\()/g, "$1*$2"); // 2x -> 2*x ; 2( -> 2*(
+          e = e.replace(/(\))(\d|[a-z]|\()/g, "$1*$2"); // )2 -> )*2 ; )x -> )*x ; )(
+          e = e.replace(/\s+/g, "");
+          return e;
+        }
+        _formatearNumero(n) {
+          const str = n.toString();
+          if (str.includes("e") || str.includes("E")) return str;
+          return Number(n.toFixed(12)).toString();
+        }
+        _errorMostrar(msg, abajo) {
+          this.textoValorSuperior.innerText = msg;
+          this.textoValorInferior.innerText = abajo || this.expresion || "0";
+        }
+        _pedirValorX() {
+          const s = window.prompt("Ingresa un valor numérico para x:", "0");
+          if (s === null) return null;
+          const v = Number(s);
+          if (Number.isNaN(v)) {
+            alert("Valor inválido para x");
+            return null;
+          }
+          return v;
+        }
+      }
+
+      const calculadora = new Calculadora(
+        textoValorInferior,
+        textoValorSuperior
+      );
+
+      // Números / símbolos / letras
+      botonNumero.forEach((b) =>
+        b.addEventListener("click", () =>
+          calculadora.agregarCaracter(b.innerText)
+        )
+      );
+      // Operadores
+      botonOperador.forEach((b) =>
+        b.addEventListener("click", () =>
+          calculadora.elegirOperacion(b.innerText)
+        )
+      );
+      // Funciones
+      botonFuncion.forEach((b) =>
+        b.addEventListener("click", () =>
+          calculadora.agregarFuncion(b.innerText)
+        )
+      );
+      // Constantes
+      botonConstante.forEach((b) =>
+        b.addEventListener("click", () =>
+          calculadora.agregarConstante(b.getAttribute("data-constante"))
+        )
+      );
+      // Igual / borrar / limpiar
+      botonIgual.addEventListener("click", () => calculadora.realizarCalculo());
+      botonBorrar.addEventListener("click", () => calculadora.borrar());
+      botonBorrarTodo.addEventListener("click", () =>
+        calculadora.limpiarPantalla()
+      );
+      // d/dx, f'(x0), ∫
+      botonDerivar.addEventListener("click", () =>
+        calculadora.calcularDerivada()
+      );
+      botonEvaluarDerivada.addEventListener("click", () =>
+        calculadora.evaluarDerivadaEnPunto()
+      );
+      botonIntegrar.addEventListener("click", () =>
+        calculadora.calcularIntegralIndefinida()
+      );
+      botonEvaluarIntegral.addEventListener("click", () =>
+        calculadora.evaluarIntegralDefinida()
+      );
+
+      // Teclado
+      document.addEventListener("keydown", (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+        // Bloquea todo si hay modal abierto
+        if (calculadora.modalAbierto) return;
+
+        // No capturar teclas mientras se escribe en inputs/textarea
+        const tag = (e.target.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+        const k = e.key;
+
+        if ((k >= "0" && k <= "9") || k === "." || k === "(" || k === ")") {
+          calculadora.agregarCaracter(k);
+          return;
+        }
+        if (k === "x" || k === "X") {
+          calculadora.agregarCaracter("x");
+          return;
+        }
+        if (["+", "-", "*", "/", "^"].includes(k)) {
+          calculadora.elegirOperacion(k);
+          return;
+        }
+
+        if (k === "Enter" || k === "=") {
+          e.preventDefault();
+          calculadora.realizarCalculo();
+          return;
+        }
+        if (k === "Backspace") {
+          calculadora.borrar();
+          return;
+        }
+
+        if (k === "s" || k === "S") {
+          calculadora.agregarFuncion("sin");
+          return;
+        }
+        if (k === "c" || k === "C") {
+          calculadora.agregarFuncion("cos");
+          return;
+        }
+        if (k === "t" || k === "T") {
+          calculadora.agregarFuncion("tan");
+          return;
+        }
+        if (k === "p" || k === "P") {
+          calculadora.agregarConstante("pi");
+          return;
+        }
+
+        if (k === "d" || k === "D") {
+          e.preventDefault();
+          calculadora.calcularDerivada();
+          return;
+        }
+        if (k === "i" || k === "I") {
+          e.preventDefault();
+          calculadora.calcularIntegralIndefinida();
+          return;
+        }
+      });
+    </script>
+  </body>
+</html>
